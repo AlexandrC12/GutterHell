@@ -368,7 +368,7 @@ static void boss_update(Ent*e,float dt){
   switch(id){
     case 0: /* DON MARROW */
       if(dd>170){ mx=ux; my=uy; } else if(dd<90){ mx=-ux; my=-uy; } else { mx=-uy*0.7f; my=ux*0.7f; } speed=40*rate;
-      if(s==1){ e->t2-=0; if(e->t3<=0){ e->t3=e->phase?0.045f:0.065f; float a=pa+sinf(g.t*4)*0.35f+frange(-0.06f,0.06f); e_shoot(e,PR_EBULLET,a,280,7,0); e_muzzle(e,a); snd_at(S_MINIGUN,e->x,e->y,0.5f); } e->t3-=dt; speed*=0.4f; }
+      if(s==1){ if(e->t3<=0){ e->t3=e->phase?0.045f:0.065f; float a=pa+sinf(g.t*4)*0.35f+frange(-0.06f,0.06f); e_shoot(e,PR_EBULLET,a,280,7,0); e_muzzle(e,a); snd_at(S_MINIGUN,e->x,e->y,0.5f); } e->t3-=dt; speed*=0.4f; }
       if(s==2 && e->cnt==0){ e->cnt=1; for(int k=0;k<3+e->phase*2;k++) e_lob(e,PR_FRAG,P.x+frange(-40,40),P.y+frange(-40,40),40); snd_at(S_THROW,e->x,e->y,0.8f); }
       if(s==3 && e->cnt==0){ e->cnt=1; set_msg("\"GET HIM, BOYS!\""); for(int k=0;k<3+e->phase;k++) spawn_minion(irnd(3)?irnd(2):3,e->x,e->y); }
       if(s==4){ if(e->t3<=0 && e->cnt<3){ e->t3=0.4f; e->cnt++; Proj*p=fire_proj(PR_ROCKET,1,e->x,e->y,pa+frange(-0.15f,0.15f),150,45); (void)p; snd_at(S_ROCKET,e->x,e->y,0.8f); } e->t3-=dt; }
@@ -404,7 +404,7 @@ static void boss_update(Ent*e,float dt){
     case 4: /* BAAL */
       speed=48*rate; mx=ux; my=uy; if(dd<70){ mx=-uy; my=ux; }
       if(dd<e->r+10 && e->atkcd<=0){ hurt_player(28,e->x,e->y,DK_MELEE); e->atkcd=0.9f; P.vx+=ux*300; P.vy+=uy*300; }
-      if(e->phase==2){ e->t2-=0; static float sk=0; sk-=dt; if(sk<=0){ sk=4; spawn_minion(19,e->x,e->y); } }
+      if(e->phase==2){ e->lastseen-=dt; if(e->lastseen<=0){ e->lastseen=4; spawn_minion(19,e->x,e->y); } }
       if(s==1){ if(e->cnt<3 && e->t3<=0){ e->t3=0.5f; e->cnt++; for(int k=0;k<24;k++){ Proj*p=fire_proj(PR_ORB,1,e->x,e->y,k*TAU/24+e->cnt*0.13f,120,12); if(p) p->col=0xFF6010; } snd_at(S_FIREBALL,e->x,e->y,1); } e->t3-=dt; speed*=0.3f; }
       if(s==2 && e->cnt==0){ e->cnt=1; for(int k=0;k<10+e->phase*5;k++){ Hazard*h=add_hazard(HZ_METEOR,P.x+frange(-90,90)*(k>0),P.y+frange(-90,90)*(k>0),26,frange(1.0f,1.9f),30,1); (void)h; } snd(S_ROAR,0.8f,0,1.2f); }
       if(s==3){ if(e->cnt==0){ e->cnt=1; e->t3=0.5f; e->dirx=ux; e->diry=uy; } if(e->t3>0){ e->t3-=dt; speed=0; } else { int hit=move_ent(&e->x,&e->y,e->dirx*320*dt,e->diry*320*dt,e->r,0); speed=0; spawn_fire(e->x,e->y,2,10);
@@ -457,7 +457,7 @@ static void player_die(void){
 static void hurt_player(float dmg,float sx,float sy,int kind){
   if(!P.alive||g.state!=ST_PLAY) return;
   int dot = kind==DK_FIRE||kind==DK_ACID;
-  if(!dot && (P.inv>0||P.dash_t>0)) return;
+  if(!dot && P.inv>0) return;
   if(PMECH==1 && P.abil_t>0) return;
   if(PMECH==2 && P.abil_t>0) dmg*=0.4f;
   if(!dot && P.m_luck>0 && frnd()<P.m_luck){ add_ftext(P.x,P.y-10,"LUCKY!",0x80FF80); P.inv=0.3f; return; }
