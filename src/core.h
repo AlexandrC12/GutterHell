@@ -166,7 +166,7 @@ typedef struct {
   float m_exec, m_kick, m_luck, m_magnet, m_mag, m_berserk, m_heal, m_spread, m_ignite, m_dashlen, m_scav; int adren, thorns;
 } Player;
 
-enum { ST_TITLE, ST_CHARSEL, ST_PLAY, ST_PAUSE, ST_PERK, ST_DEAD, ST_WIN, ST_HELP, ST_SLOTS, ST_ACTCLEAR };
+enum { ST_TITLE, ST_CHARSEL, ST_PLAY, ST_PAUSE, ST_PERK, ST_DEAD, ST_WIN, ST_HELP, ST_SLOTS, ST_ACTCLEAR, ST_LOADOUT };
 typedef struct {
   int state; float t, rt; int level, loop, act; float hell; int gen; const char *lname;
   int kills, kneed, etotal, exit_open; float exitx, exity, startx, starty;

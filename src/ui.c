@@ -213,7 +213,7 @@ static void help_render(void){
   text_c(&scr,&fbg,SW/2,14,"HOW TO SURVIVE",0xC01010,0,1);
   static const char*L[]={"WASD / ARROWS ........ MOVE","MOUSE ................ AIM","LEFT CLICK ........... FIRE","RIGHT CLICK / V / C .. KICK  (launches enemies, parries bullets!)","SPACE / SHIFT ........ DASH  (invulnerable)",
     "F .................... CHARACTER ABILITY","G .................... THROW GRENADE","R .................... RELOAD","Q/E/WHEEL/1-0 WEAPON  [ ] or Z X  VARIANT  TAB LAST","ESC .................. PAUSE    M  mute music   F11  fullscreen",
-    "","Kill 70% of the vermin to open the exit. Every second level ends in an arena -","something big lives there. Chain kills fast for score multipliers.","Barrels and cars explode. Kick enemy shots back at them.","Between levels you pick one of three perks. The deeper you go, the less human it gets."};
+    "","Kill 70% of the vermin to open the exit. Every second level ends in an arena -","something big lives there. Chain kills fast for score multipliers.","Barrels and cars explode. Kick enemy shots back at them.","Between levels: pick one of three perks, then choose which weapon variants to equip."};
   for(int i=0;i<15;i++) text(&scr,&fsm,30,44+i*12,L[i],i<10?0xE0D0C0:0xA09080,1);
   text_c(&scr,&fsm,SW/2,SH-16,"PRESS ENTER / ESC",0xFFE080,0,1);
 }
@@ -250,12 +250,112 @@ static void actclear_render(void){
   snprintf(b,sizeof b,"SCORE %ld",g.score); text_c(&scr,&fmd,SW/2,176,b,0xFFE080,0,1);
   text_c(&scr,&fsm,SW/2,SH-24,"ENTER - choose a new character",0xFFFFFF,0,1);
 }
+/* ---------- loadout: browse owned weapons and variants, pick what to equip before the next level ---------- */
+static int lo_sel=0, lo_list[NW], lo_n=0; static float lo_t=0;
+static void loadout_build(void){ lo_n=0; for(int w=0;w<NW;w++) if(P.have[w]) lo_list[lo_n++]=w; if(lo_sel>=lo_n) lo_sel=lo_n-1; if(lo_sel<0) lo_sel=0; }
+static void loadout_open(void){
+  loadout_build(); lo_sel=0; for(int i=0;i<lo_n;i++) if(lo_list[i]==P.cur) lo_sel=i;
+  lo_t=0; g.state=ST_LOADOUT;
+}
+static int lo_vcount(int w){ int c=0, n=nvars(w); for(int i=0;i<n;i++) if(P.vhave[w]&(1<<i)) c++; return c; }
+static void loadout_equip(int w,int v){
+  if(v<0||v>=nvars(w)||!(P.vhave[w]&(1<<v))){ snd(S_EMPTY,0.5f,0,0.6f); return; }
+  if(P.vcur[w]==v) return;
+  P.vcur[w]=v; int m=pmag(w); if(P.mag[w]>m){ if(w!=W_PISTOL&&w!=W_CHAINSAW) P.ammo[w]+=P.mag[w]-m; P.mag[w]=m; }
+  snd(S_RELOAD,0.5f,0,1.2f);
+}
+static void loadout_cycle(int d){
+  int w=lo_list[lo_sel], n=nvars(w); if(lo_vcount(w)<2){ snd(S_EMPTY,0.4f,0,0.6f); return; }
+  int v=P.vcur[w]; for(int k=1;k<=n;k++){ int nv=((v+d*k)%n+n)%n; if(P.vhave[w]&(1<<nv)){ loadout_equip(w,nv); return; } }
+}
+static void loadout_start(void){
+  if(lo_n>0){ int w=lo_list[lo_sel]; if(w!=P.cur){ P.lastw=P.cur; P.cur=w; } }
+  snd(S_SELECT,1,0,1); g.state=ST_PLAY; start_level();
+}
+#define LO_LX 12
+#define LO_LY 46
+#define LO_RH 14
+#define LO_PX 176
+#define LO_PY 40
+#define LO_VY (LO_PY+24)
+#define LO_BTN_Y (SH-29)
+static void loadout_update(float dt){
+  lo_t+=dt; loadout_build(); if(lo_n==0){ loadout_start(); return; }
+  int prev=lo_sel;
+  if(in.pressed[K_W]||in.pressed[K_UP]||in.pressed[K_Q]) lo_sel=(lo_sel+lo_n-1)%lo_n;
+  if(in.pressed[K_S]||in.pressed[K_DOWN]||in.pressed[K_E]||in.pressed[K_TAB]) lo_sel=(lo_sel+1)%lo_n;
+  if(in.wheel) lo_sel=((lo_sel+(in.wheel>0?-1:1))%lo_n+lo_n)%lo_n;
+  for(int k=0;k<10;k++) if(in.pressed[K_1+k]){ int st=k<9?k:-1;
+    if(k==9){ int c=lo_list[lo_sel]>=9?lo_list[lo_sel]:8; for(int j=1;j<=4;j++){ int w=9+((c-9+j)%4+4)%4; if(P.have[w]){ st=w; break; } } }
+    for(int i=0;i<lo_n;i++) if(lo_list[i]==st) lo_sel=i; }
+  for(int i=0;i<lo_n;i++){ int y=LO_LY+i*LO_RH; if(in.mx>=LO_LX&&in.mx<LO_LX+152&&in.my>=y&&in.my<y+LO_RH-1){ lo_sel=i; } }
+  if(lo_sel!=prev) snd(S_MENU,0.5f,0,1);
+  int w=lo_list[lo_sel], n=nvars(w);
+  if(in.pressed[K_A]||in.pressed[K_LEFT]||in.pressed[K_LBR]) loadout_cycle(-1);
+  if(in.pressed[K_D]||in.pressed[K_RIGHT]||in.pressed[K_RBR]) loadout_cycle(1);
+  if(in.mpress[1]){
+    for(int v=0;v<n;v++){ int y=LO_VY+v*12; if(in.mx>=LO_PX+4&&in.mx<LO_PX+292&&in.my>=y-2&&in.my<y+10) loadout_equip(w,v); }
+    if(lo_t>0.3f && in.mx>=SW/2-50&&in.mx<SW/2+50&&in.my>=LO_BTN_Y&&in.my<LO_BTN_Y+14){ loadout_start(); return; } }
+  if(lo_t>0.3f && (in.pressed[K_ENTER]||in.pressed[K_SPACE])) loadout_start();
+}
+/* one stat row: label, bar (stock variant = 60%), value text, variant modifier vs stock */
+static void lo_stat(int x,int y,const char*label,const char*val,float mod,int lower_better){
+  text(&scr,&fsm,x,y,label,0x909090,1);
+  float f=lower_better?0.6f/fmaxf(mod,0.05f):0.6f*mod;
+  u32 col=fabsf(mod-1)<0.005f?0xC0A070:(((mod>1)!=(lower_better!=0))?0x50D060:0xD05040);
+  bar(x+52,y+1,96,4,f,col,0x201810); fill_rect(&scr,x+52+57,y,1,6,0x707070);
+  text(&scr,&fsm,x+154,y,val,0xE0D0C0,1);
+  if(fabsf(mod-1)>=0.005f){ char b[16]; int pc=(int)lrintf((mod-1)*100); snprintf(b,sizeof b,"%+d%%",pc); text(&scr,&fsm,x+210,y,b,col,1); }
+}
+static void loadout_render(void){
+  render_world(1); post_fx(g.rt,0,0,0,0,0,0); blend_rect(&scr,0,0,SW,SH,0x000000,190);
+  char buf[96];
+  text_c(&scr,&fbg,SW/2,6,"LOADOUT",0xFFE080,0,1);
+  { int L=clampi(g.level,1,9); snprintf(buf,sizeof buf,"NEXT: ACT %d-%d  %s",g.act+1,g.level,level_names[g.act][L-1]); text_c(&scr,&fsm,SW/2,26,buf,0xC0A0A0,0,1); }
+  if(lo_n==0) return;
+  /* weapon list */
+  for(int i=0;i<lo_n;i++){ int w=lo_list[i], y=LO_LY+i*LO_RH, s=i==lo_sel; int cnt=lo_vcount(w), n=nvars(w);
+    blend_rect(&scr,LO_LX,y,152,LO_RH-2,s?0x401010:0x141010,220); rect_line(&scr,LO_LX,y,152,LO_RH-2,s?0xFF4040:0x403030);
+    char k[4]; snprintf(k,sizeof k,"%c",w<9?'1'+w:'0'); text(&scr,&fsm,LO_LX+4,y+3,k,0x806060,1);
+    text(&scr,&fsm,LO_LX+14,y+3,wd[w].name,s?0xFFE080:0xC0B090,1);
+    if(w==P.cur) text(&scr,&fsm,LO_LX+14+text_w(&fsm,wd[w].name,1)+4,y+3,"*",0xFF6040,1);
+    if(n>1){ snprintf(buf,sizeof buf,"%d/%d",cnt,n); text(&scr,&fsm,LO_LX+148-text_w(&fsm,buf,1),y+3,buf,cnt>1?0xA0C0FF:0x606878,1); } }
+  /* detail panel */
+  int w=lo_list[lo_sel], n=nvars(w), vc=P.vcur[w]; const WeapDef*W=&wd[w]; const WVar*V=&wvars[w][vc];
+  int px=LO_PX, py=LO_PY, pw=292, ph=SH-33-LO_PY;
+  blend_rect(&scr,px,py,pw,ph,0x141010,230); rect_line(&scr,px,py,pw,ph,0x804040);
+  text_o(&scr,&fmd,px+6,py+5,W->name,0xFFE0A0,0,1);
+  draw_player_sprite(&scr,P.ch,px+pw-62,py+52,sinf(g.rt*0.8f)*0.2f,0,w,vc,P.vpaint[w],0,256,3.0f);
+  for(int v=0;v<n;v++){ int y=LO_VY+v*12, own=(P.vhave[w]>>v)&1, eq=v==vc; const WVar*Q=&wvars[w][v];
+    if(eq) blend_rect(&scr,px+4,y-2,200,12,0x502010,200);
+    if(own){ text(&scr,&fsm,px+8,y,eq?">":"-",eq?0xFF3030:0x605050,1); text(&scr,&fsm,px+16,y,Q->name,eq?0xFFE080:0xC0B090,1);
+      char tg[48]=""; if(Q->light) strcat(tg," LIGHT"); if(Q->scope) strcat(tg," SCOPE"); if(Q->supp) strcat(tg," SILENCED"); if(Q->drum) strcat(tg," DRUM"); if(Q->shortb) strcat(tg," SHORT");
+      if(tg[0]) text(&scr,&fsm,px+16+text_w(&fsm,Q->name,1)+2,y,tg,0x7090B0,1); }
+    else text(&scr,&fsm,px+16,y,"???  not found yet",0x504848,1); }
+  /* stats of the equipped variant, with perks applied; % = variant modifier vs the stock model */
+  int sy=LO_VY+6*12+6; fill_rect(&scr,px+6,sy-4,pw-12,1,0x403030);
+  float dmg=W->dmg*V->dmg*P.m_dmg, rate=W->rate*V->rate*P.m_rate, spr=W->spread*V->spread*P.m_spread;
+  if(W->pellets>1) snprintf(buf,sizeof buf,"%.0f x%d",dmg,W->pellets); else snprintf(buf,sizeof buf,"%.0f",dmg); lo_stat(px+8,sy,"DAMAGE",buf,V->dmg,0);
+  snprintf(buf,sizeof buf,"%.1f/s",rate); lo_stat(px+8,sy+12,"FIRE RATE",buf,V->rate,0);
+  if(W->speed<=0&&W->proj!=PR_RAIL) snprintf(buf,sizeof buf,"-"); else snprintf(buf,sizeof buf,"%.1f deg",spr*57.3f); lo_stat(px+8,sy+24,"SPREAD",buf,V->spread,1);
+  snprintf(buf,sizeof buf,"%d",pmag(w)); lo_stat(px+8,sy+36,w==W_CHAINSAW?"FUEL":"MAGAZINE",buf,V->mag,0);
+  if(w==W_CHAINSAW) snprintf(buf,sizeof buf,"-"); else snprintf(buf,sizeof buf,"%.2fs",preload(w)); lo_stat(px+8,sy+48,"RELOAD",buf,V->reload,1);
+  snprintf(buf,sizeof buf,"%.0f",dmg*W->pellets*rate); lo_stat(px+8,sy+60,"DPS",buf,V->dmg*V->rate,0);
+  if(w==W_PISTOL) snprintf(buf,sizeof buf,"AMMO  %d / INF",P.mag[w]); else if(w==W_CHAINSAW) snprintf(buf,sizeof buf,"FUEL  %d",P.mag[w]); else snprintf(buf,sizeof buf,"AMMO  %d / %d",P.mag[w],P.ammo[w]);
+  text(&scr,&fsm,px+8,sy+76,buf,0xA09080,1);
+  text(&scr,&fsm,px+pw-6-text_w(&fsm,"% vs stock model",1),sy+76,"% vs stock model",0x605050,1);
+  /* start button + hints */
+  { int bx=SW/2-50, by=LO_BTN_Y, hv=in.mx>=bx&&in.mx<bx+100&&in.my>=by&&in.my<by+14; blend_rect(&scr,bx,by,100,14,hv?0x502010:0x301010,230); rect_line(&scr,bx,by,100,14,hv?0xFF6040:0xA04040);
+    text_c(&scr,&fsm,SW/2,by+4,"START LEVEL",0xFFE080,0,1); }
+  text(&scr,&fsm,8,SH-11,"W/S 1-0 WEAPON   A/D [ ] Z/X VARIANT",0x907060,1);
+  text(&scr,&fsm,SW-8-text_w(&fsm,"ENTER START  * = IN HAND",1),SH-11,"ENTER START  * = IN HAND",0x907060,1);
+}
 static void perk_update(float dt){
   (void)dt; for(int k=0;k<3;k++){ int x=40+k*140; if(in.mx>=x&&in.mx<x+120&&in.my>100&&in.my<200){ if(g.sel!=k){ g.sel=k; snd(S_MENU,0.5f,0,1);} if(in.mpress[1]) in.pressed[K_ENTER]=1; }
     if(in.pressed[K_1+k]){ g.sel=k; in.pressed[K_ENTER]=1; } }
   if(in.pressed[K_A]||in.pressed[K_LEFT]){ g.sel=(g.sel+2)%3; snd(S_MENU,0.6f,0,1); }
   if(in.pressed[K_D]||in.pressed[K_RIGHT]){ g.sel=(g.sel+1)%3; snd(S_MENU,0.6f,0,1); }
-  if(in.pressed[K_ENTER]){ apply_perk(g.perk_choices[g.sel]); snd(S_SELECT,1,0,1); g.level++; g.state=ST_PLAY; start_level(); }
+  if(in.pressed[K_ENTER]){ apply_perk(g.perk_choices[g.sel]); snd(S_SELECT,1,0,1); g.level++; loadout_open(); }
 }
 static void perk_render(void){
   render_world(1); post_fx(g.rt,0,0,0,0,0,0); blend_rect(&scr,0,0,SW,SH,0x000000,180);
@@ -348,6 +448,7 @@ static void game_update(float dt){
     case ST_PAUSE: if(in.pressed[K_ESC]||in.pressed[K_P]) g.state=ST_PLAY; if(in.pressed[K_S]||in.pressed[K_F]) slot_open(1,ST_PAUSE); if(in.pressed[K_Q]) { save_hiscore(); title_enter(); } break;
     case ST_SLOTS: slots_update(dt); break;
     case ST_PERK: perk_update(dt); break;
+    case ST_LOADOUT: loadout_update(dt); break;
     case ST_DEAD: dead_update(dt); break;
     case ST_WIN: win_update(dt); break;
     case ST_ACTCLEAR: actclear_update(dt); break;
@@ -367,6 +468,7 @@ static void game_render(void){
       else crosshair(P.reload_t>0);
       break; }
     case ST_PERK: perk_render(); break;
+    case ST_LOADOUT: loadout_render(); break;
     case ST_SLOTS: slots_render(); break;
     case ST_DEAD: dead_render(); break;
     case ST_WIN: win_render(); break;

@@ -138,7 +138,7 @@ int main(int argc,char**argv){
     in.pressed[K_LBR]=1; game_update(1/60.f); memset(in.pressed,0,sizeof in.pressed); printf("after [: %s\n",wvars[w][P.vcur[w]].name);
     return 0; }
   for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--savetest")){
-    new_game(2); for(int l=0;l<2;l++){ level_complete(); in.pressed[K_ENTER]=1; game_update(1/60.f); memset(in.pressed,0,sizeof in.pressed); }
+    new_game(2); for(int l=0;l<2;l++){ level_complete(); in.pressed[K_ENTER]=1; game_update(1/60.f); memset(in.pressed,0,sizeof in.pressed); if(g.state==ST_LOADOUT) loadout_start(); }
     unsigned h1=0; for(int y=0;y<MH;y++) for(int x=0;x<MW;x++) h1=h1*31+tile[y][x]; int lv=g.level, pk=0; for(int k=0;k<NPERK;k++) pk+=P.perkc[k]; float mh=P.maxhp; long sc=g.score;
     printf("save: %d\n",save_slot(2)); SaveHdr hd; printf("info: %d ch=%d level=%d score=%ld\n",slot_info(2,&hd),hd.ch,hd.level,hd.score);
     new_game(0); printf("after new game: level %d ch %d\n",g.level,P.ch);
@@ -147,7 +147,7 @@ int main(int argc,char**argv){
     printf("level %d->%d ch=%d layout %s perks %d->%d maxhp %.0f->%.0f score %ld->%ld lname=%s state=%d\n",lv,g.level,P.ch,h1==h2?"SAME":"DIFF",pk,pk2,mh,P.maxhp,sc,g.score,g.lname,g.state);
     return 0; }
   for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--conttest")){
-    new_game(1); for(int l=0;l<5;l++){ level_complete(); in.pressed[K_ENTER]=1; game_update(1/60.f); memset(in.pressed,0,sizeof in.pressed); }
+    new_game(1); for(int l=0;l<5;l++){ level_complete(); in.pressed[K_ENTER]=1; game_update(1/60.f); memset(in.pressed,0,sizeof in.pressed); if(g.state==ST_LOADOUT) loadout_start(); }
     P.have[W_RAIL]=1; /* picked up mid-level: should NOT survive the retry */
     unsigned h1=0; for(int y=0;y<MH;y++) for(int x=0;x<MW;x++) h1=h1*31+tile[y][x]; int e1=g.etotal, lv=g.level, perks=0; for(int k=0;k<NPERK;k++) perks+=P.perkc[k]; long sc=ck_g.score;
     g.score+=5000; P.hp=1; P.inv=0; P.dash_t=0; hurt_player(99,P.x+3,P.y,DK_MELEE); for(int f=0;f<300&&g.state!=ST_DEAD;f++){ game_update(1/60.f); }
@@ -173,8 +173,9 @@ int main(int argc,char**argv){
     printf("point-blank kick on overlapping dog: moved %.1f px, hp %.0f/999\n",dist(ents[d2].x,0,y0,0),ents[d2].hp);
     return 0; }
   for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--screens")){
-    int sts[5]={ST_TITLE,ST_CHARSEL,ST_PERK,ST_DEAD,ST_HELP};
-    for(int k=0;k<5;k++){ if(k==2){ new_game(3); level_complete(); } if(k==3){ g.state=ST_PLAY; P.hp=1; hurt_player(50,P.x+5,P.y,DK_MELEE); for(int f=0;f<60;f++) game_update(1/30.f); }
+    int sts[6]={ST_TITLE,ST_CHARSEL,ST_PERK,ST_DEAD,ST_HELP,ST_LOADOUT};
+    for(int k=0;k<6;k++){ if(k==2){ new_game(3); level_complete(); }
+      if(k==5){ new_game(0); give_weapon_v(W_AK,5,2,0); give_weapon_v(W_AK,1,2,0); give_weapon_v(W_PUMP,0,1,0); level_complete(); apply_perk(2); g.level++; loadout_open(); for(int j=0;j<lo_n;j++) if(lo_list[j]==W_AK) lo_sel=j; } if(k==3){ g.state=ST_PLAY; P.hp=1; hurt_player(50,P.x+5,P.y,DK_MELEE); for(int f=0;f<60;f++) game_update(1/30.f); }
       g.state=sts[k]; in.mx=SW/2; in.my=SH/2; for(int f=0;f<30;f++){ game_update(1/30.f); memset(in.pressed,0,sizeof in.pressed); } game_render();
       char fn[256]; snprintf(fn,sizeof fn,"%s/screen%d.ppm",getenv("GH_SHOT"),k); FILE*f=fopen(fn,"wb"); if(f){ fprintf(f,"P6 %d %d 255\n",SW,SH); for(int q=0;q<SW*SH;q++){ unsigned char c3[3]={(unsigned char)CR(scr_px[q]),(unsigned char)CG(scr_px[q]),(unsigned char)CB(scr_px[q])}; fwrite(c3,1,3,f);} fclose(f);} }
     return 0; }
@@ -203,7 +204,7 @@ int main(int argc,char**argv){
         case ClientMessage: if((Atom)ev.xclient.data.l[0]==wm_delete) in.quit=1; break; } }
     double t=now(); float dt=(float)(t-last); last=t; if(dt>0.05f) dt=0.05f;
     if(bench){ in.mb[1]=(bench_frames/30)%2; in.down[K_D]=(bench_frames/90)%2; in.down[K_S]=(bench_frames/70)%2; in.mx=SW/2+80; in.my=SH/2; if(bench_frames%120==0) in.pressed[K_F]=1; if(bench_frames%50==0) in.pressed[K_SPACE]=1; if(bench_frames%200==0) in.pressed[K_E]=1;
-      if(g.state==ST_DEAD){ new_game(irnd(4)); } if(g.state==ST_PERK) in.pressed[K_ENTER]=1; if(bench_frames==600){ g.kills=g.kneed; } if(bench_frames==700){ P.x=g.exitx; P.y=g.exity; }
+      if(g.state==ST_DEAD){ new_game(irnd(4)); } if(g.state==ST_PERK) in.pressed[K_ENTER]=1; if(g.state==ST_LOADOUT) loadout_start(); if(bench_frames==600){ g.kills=g.kneed; } if(bench_frames==700){ P.x=g.exitx; P.y=g.exity; }
       if(bench_frames>=600 && bench_frames%150==0 && (bench_frames-600)/150<27){ int k=(bench_frames-600)/150; g.state=ST_PLAY; g.act=k/9; g.level=k%9+1; P.ch=g.act*4+(k%4); start_level(); P.alive=1; }
       if(bench_frames>=600+27*150 && (bench_frames-(600+27*150))%300==0){ int b=(bench_frames-(600+27*150))/300; if(b<NBOSS){ g.state=ST_PLAY; g.act=boss_act[b]; g.level=boss_slot[b]*3; start_level(); g.boss_id=b; P.x=(g.ax0+g.ax1)/2; P.y=g.ay1-30; P.alive=1; } }
       if(bench_frames>600){ int wsel=(bench_frames/60)%NW; P.have[wsel]=1; P.vhave[wsel]|=1; if(P.mag[wsel]<=0) P.mag[wsel]=wd[wsel].mag; if(P.cur!=wsel) P.cur=wsel; if(bench_frames%37==0) in.pressed[K_RBR]=1; if(g.boss_idx>=0&&ents[g.boss_idx].alive&&g.boss_spawned){ in.mx=(int)(ents[g.boss_idx].x-g.camx); in.my=(int)(ents[g.boss_idx].y-g.camy); } }
