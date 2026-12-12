@@ -1,0 +1,6 @@
+# build outputs
+/gutterhell
+/GutterHell.exe
+*.o
+dist/
+*.ppm
