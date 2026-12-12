@@ -24,7 +24,7 @@ static void player_update(float dt){
   move_ent(&P.x,&P.y,P.vx*dt,P.vy*dt,5,0);
   if(il>0||P.dash_t>0) P.anim+=sqrtf(P.vx*P.vx+P.vy*P.vy)*dt*0.22f;
   if((in.pressed[K_SPACE]||in.pressed[K_SHIFT]) && P.dash_cd<=0){ float dx=ix, dy=iy; if(il==0){ dx=cosf(P.ang); dy=sinf(P.ang); }
-    P.dashx=dx; P.dashy=dy; P.dash_t=0.16f*P.m_dashlen; P.inv=fmaxf(P.inv,0.22f*P.m_dashlen); P.dash_cd=0.6f*P.m_dash; snd(S_DASH,0.6f,0,1); }
+    P.dashx=dx; P.dashy=dy; P.dash_t=0.16f*P.m_dashlen; { float dcd=fmaxf(0.6f*P.m_dash,0.32f); P.dash_cd=dcd; P.inv=fmaxf(P.inv,fminf(0.22f*P.m_dashlen,dcd*0.55f)); } /* i-frames never cover more than 55% of the cooldown: dash spam can't make you immortal */ snd(S_DASH,0.6f,0,1); }
   if(in.wheel) cycle_weapon(in.wheel>0?-1:1);
   if(in.pressed[K_Q]) cycle_weapon(-1); if(in.pressed[K_E]) cycle_weapon(1);
   if(in.pressed[K_TAB]) switch_weapon(P.lastw);
